@@ -1,0 +1,6 @@
+{
+  "name": "Meridian Live",
+  "description": "Live global IPTV broadcast player and searchable channel guide streaming from iptv-org.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
