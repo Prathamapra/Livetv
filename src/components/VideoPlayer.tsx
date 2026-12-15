@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Disc,
   Maximize,
   Minimize,
   Pause,
@@ -15,11 +16,13 @@ import {
   RefreshCw,
   Shield,
   SlidersHorizontal,
+  Square,
   Star,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
-import type { Channel, PlayerTelemetry, StreamTransportMode } from '../types/iptv.ts';
+import type { Channel, PlayerTelemetry, RecordedClip, StreamTransportMode } from '../types/iptv.ts';
 import { ChannelLogo } from './ChannelLogo.tsx';
 import standbyBackdrop from '../assets/images/broadcast_standby_backdrop_1797315861074.jpg';
 
@@ -35,6 +38,7 @@ interface VideoPlayerProps {
   onToggleTheaterMode: () => void;
   totalLoadedChannels: number;
   onPickQuickChannel: () => void;
+  onRecordingComplete: (clip: RecordedClip) => void;
 }
 
 function buildProxyUrl(channel: Channel): string {
@@ -54,10 +58,19 @@ export function VideoPlayer({
   onToggleTheaterMode,
   totalLoadedChannels,
   onPickQuickChannel,
+  onRecordingComplete,
 }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const volumeInputRef = useRef<HTMLInputElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
+
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<number | null>(null);
+  const recordStartTimeRef = useRef<number>(0);
+  const recordChannelRef = useRef<Channel | null>(null);
+  const pendingRecordAfterRelayRef = useRef<boolean>(false);
 
   const [transportMode, setTransportMode] = useState<StreamTransportMode>('auto');
   const [volume, setVolume] = useState<number>(0.85);
@@ -67,6 +80,11 @@ export function VideoPlayer({
   const [showQualityMenu, setShowQualityMenu] = useState<boolean>(false);
   const [copiedUrl, setCopiedUrl] = useState<boolean>(false);
   const [retryCounter, setRetryCounter] = useState<number>(0);
+  const [isRecording, setIsRecording] = useState<boolean>(false);
+  const [isPreparingRecord, setIsPreparingRecord] = useState<boolean>(false);
+  const [recordDurationSec, setRecordDurationSec] = useState<number>(0);
+  const [recordBytes, setRecordBytes] = useState<number>(0);
+  const [recordError, setRecordError] = useState<string | null>(null);
 
   const [telemetry, setTelemetry] = useState<PlayerTelemetry>({
     state: 'idle',
@@ -96,6 +114,42 @@ export function VideoPlayer({
       }
     };
   }, []);
+
+  const hasVisibleControls = Boolean(channel) && telemetry.state !== 'error';
+  const volumeStateRef = useRef({ volume, isMuted });
+
+  useEffect(() => {
+    volumeStateRef.current = { volume, isMuted };
+  }, [volume, isMuted]);
+
+  useEffect(() => {
+    const input = volumeInputRef.current;
+    if (!input || !hasVisibleControls) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      if (e.deltaY === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      bumpControlsVisibility();
+
+      const direction = e.deltaY < 0 ? 1 : -1;
+      const { volume: curVol, isMuted: curMuted } = volumeStateRef.current;
+      const base = curMuted ? 0 : curVol;
+      const next = Math.min(1, Math.max(0, Math.round((base + direction * 0.05) * 20) / 20));
+
+      setVolume(next);
+      if (direction > 0 && curMuted) {
+        setIsMuted(false);
+      } else if (next === 0 && !curMuted) {
+        setIsMuted(true);
+      }
+    };
+
+    input.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      input.removeEventListener('wheel', handleWheel);
+    };
+  }, [hasVisibleControls, bumpControlsVisibility]);
 
   const shouldStartWithRelay = useMemo(() => {
     if (!channel) return false;
@@ -237,6 +291,8 @@ export function VideoPlayer({
             return;
           }
 
+          pendingRecordAfterRelayRef.current = false;
+          setIsPreparingRecord(false);
           const codeText = data.response?.code ? ` (HTTP ${data.response.code})` : '';
           setTelemetry((prev) => ({
             ...prev,
@@ -359,6 +415,178 @@ export function VideoPlayer({
     }
   };
 
+  const stopRecording = useCallback(() => {
+    pendingRecordAfterRelayRef.current = false;
+    setIsPreparingRecord(false);
+    if (recordTimerRef.current) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+      } catch {
+        setIsRecording(false);
+      }
+    } else {
+      setIsRecording(false);
+    }
+  }, []);
+
+  const startRecording = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || !channel) return;
+    setRecordError(null);
+
+    if (typeof MediaRecorder === 'undefined') {
+      setRecordError('Live stream recording is not supported in this browser.');
+      return;
+    }
+
+    const captureMethod =
+      (video as HTMLVideoElement & { captureStream?: () => MediaStream }).captureStream ||
+      (video as HTMLVideoElement & { mozCaptureStream?: () => MediaStream }).mozCaptureStream;
+
+    if (!captureMethod) {
+      setRecordError('Media capture is not supported in this browser.');
+      return;
+    }
+
+    let stream: MediaStream;
+    try {
+      stream = captureMethod.call(video);
+    } catch {
+      // Cross-origin direct stream cannot be captured without same-origin relay
+      if (telemetry.transportUsed !== 'relay') {
+        pendingRecordAfterRelayRef.current = true;
+        setIsPreparingRecord(true);
+        setTransportMode('relay');
+        return;
+      }
+      setRecordError('Unable to capture this stream in your browser.');
+      return;
+    }
+
+    if (stream.getTracks().length === 0) {
+      setRecordError('Wait for the video stream to begin playing before recording.');
+      return;
+    }
+
+    const mimeCandidates = [
+      'video/webm;codecs=vp9,opus',
+      'video/webm;codecs=vp8,opus',
+      'video/webm',
+      'video/mp4',
+    ];
+    const selectedMime = mimeCandidates.find((type) => MediaRecorder.isTypeSupported(type)) || '';
+
+    try {
+      const recorder = selectedMime
+        ? new MediaRecorder(stream, { mimeType: selectedMime })
+        : new MediaRecorder(stream);
+
+      recordedChunksRef.current = [];
+      recordChannelRef.current = channel;
+      recordStartTimeRef.current = Date.now();
+      setRecordDurationSec(0);
+      setRecordBytes(0);
+      setIsPreparingRecord(false);
+      setIsRecording(true);
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          recordedChunksRef.current.push(event.data);
+          setRecordBytes((prev) => prev + event.data.size);
+        }
+      };
+
+      recorder.onstop = () => {
+        if (recordTimerRef.current) {
+          window.clearInterval(recordTimerRef.current);
+          recordTimerRef.current = null;
+        }
+        setIsRecording(false);
+
+        const chunks = recordedChunksRef.current;
+        recordedChunksRef.current = [];
+        mediaRecorderRef.current = null;
+
+        if (chunks.length === 0) return;
+
+        const finalMime = recorder.mimeType || selectedMime || 'video/webm';
+        const blob = new Blob(chunks, { type: finalMime });
+        if (blob.size === 0) return;
+
+        const targetChannel = recordChannelRef.current || channel;
+        const durationSec = Math.max(
+          1,
+          Math.round((Date.now() - recordStartTimeRef.current) / 1000)
+        );
+        const ext = finalMime.includes('mp4') ? 'mp4' : 'webm';
+        const safeSlug = targetChannel.displayName
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '_')
+          .replace(/^_+|_+$/g, '')
+          .slice(0, 40) || 'broadcast';
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+
+        onRecordingComplete({
+          id: `rec_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          channelName: targetChannel.displayName,
+          countryName: targetChannel.countryName,
+          recordedAt: new Date().toISOString(),
+          durationSec,
+          sizeBytes: blob.size,
+          mimeType: finalMime,
+          blobUrl: URL.createObjectURL(blob),
+          filename: `meridian_${safeSlug}_${stamp}.${ext}`,
+        });
+      };
+
+      recorder.onerror = () => {
+        setRecordError('Recording stopped unexpectedly due to a media encoder error.');
+        stopRecording();
+      };
+
+      recorder.start(1000);
+      recordTimerRef.current = window.setInterval(() => {
+        setRecordDurationSec(Math.floor((Date.now() - recordStartTimeRef.current) / 1000));
+      }, 500);
+    } catch {
+      setIsRecording(false);
+      setIsPreparingRecord(false);
+      setRecordError('Failed to start media recorder for this stream.');
+    }
+  }, [channel, telemetry.transportUsed, onRecordingComplete, stopRecording]);
+
+  const toggleRecording = useCallback(() => {
+    if (isRecording || isPreparingRecord) {
+      stopRecording();
+    } else {
+      startRecording();
+    }
+  }, [isRecording, isPreparingRecord, startRecording, stopRecording]);
+
+  // Finalize active recording cleanly when switching channels or unmounting
+  useEffect(() => {
+    return () => {
+      const recorder = mediaRecorderRef.current;
+      if (recorder && recorder.state !== 'inactive') {
+        try {
+          recorder.stop();
+        } catch {
+          // ignore
+        }
+      }
+      if (recordTimerRef.current) {
+        window.clearInterval(recordTimerRef.current);
+        recordTimerRef.current = null;
+      }
+    };
+  }, [channel?.id]);
+
   // Keyboard shortcuts when not typing in an input
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -387,6 +615,10 @@ export function VideoPlayer({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [togglePlayPause, toggleMute, toggleFullscreen, onToggleTheaterMode]);
 
+  const formattedRecordTimer = `${String(Math.floor(recordDurationSec / 60)).padStart(2, '0')}:${String(
+    recordDurationSec % 60
+  ).padStart(2, '0')}`;
+
   return (
     <section className="flex flex-col">
       {/* 16:9 Broadcast Viewport */}
@@ -394,7 +626,7 @@ export function VideoPlayer({
         ref={containerRef}
         onMouseMove={bumpControlsVisibility}
         onMouseEnter={bumpControlsVisibility}
-        className="relative w-full aspect-video bg-[#050608] border border-white/[0.08] rounded-xl overflow-hidden group select-none"
+        className="relative w-full aspect-video bg-[#050608] border border-slate-300/90 dark:border-white/[0.09] shadow-lg shadow-slate-900/10 dark:shadow-none rounded-xl overflow-hidden group select-none"
       >
         <video
           ref={videoRef}
@@ -408,6 +640,10 @@ export function VideoPlayer({
               resolution:
                 v && v.videoWidth && v.videoHeight ? `${v.videoWidth}×${v.videoHeight}` : prev.resolution,
             }));
+            if (pendingRecordAfterRelayRef.current) {
+              pendingRecordAfterRelayRef.current = false;
+              window.setTimeout(() => startRecording(), 120);
+            }
           }}
           onPause={() => setTelemetry((prev) => (prev.state === 'error' ? prev : { ...prev, state: 'paused' }))}
           onWaiting={() =>
@@ -554,6 +790,12 @@ export function VideoPlayer({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
+                {isRecording && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-rose-600 text-white text-[11px] font-mono font-semibold tabular-nums whitespace-nowrap">
+                    <Square className="w-2.5 h-2.5 fill-current" />
+                    REC {formattedRecordTimer}
+                  </span>
+                )}
                 <span className="text-[11px] font-mono text-slate-300 bg-black/50 border border-white/10 px-2 py-1 rounded whitespace-nowrap">
                   {telemetry.transportUsed === 'relay' ? 'Relay Proxy' : 'Direct Stream'}
                 </span>
@@ -598,6 +840,7 @@ export function VideoPlayer({
                       )}
                     </button>
                     <input
+                      ref={volumeInputRef}
                       type="range"
                       min={0}
                       max={1}
@@ -609,6 +852,7 @@ export function VideoPlayer({
                         if (nextVol > 0 && isMuted) setIsMuted(false);
                       }}
                       aria-label="Volume"
+                      title="Scroll or drag to adjust volume"
                       className="w-16 sm:w-20 accent-white cursor-pointer"
                     />
                   </div>
@@ -727,6 +971,33 @@ export function VideoPlayer({
                     </div>
                   )}
 
+                  <button
+                    type="button"
+                    onClick={toggleRecording}
+                    disabled={telemetry.state !== 'playing' && !isRecording && !isPreparingRecord}
+                    aria-label={isRecording ? 'Stop recording' : 'Record stream'}
+                    title={isRecording ? 'Stop recording' : 'Record live stream'}
+                    className={`h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-mono transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 ${
+                      isRecording
+                        ? 'bg-rose-600 text-white hover:bg-rose-500'
+                        : 'text-white hover:bg-white/15'
+                    }`}
+                  >
+                    {isRecording ? (
+                      <>
+                        <Square className="w-3 h-3 fill-current" />
+                        <span className="tabular-nums">{formattedRecordTimer}</span>
+                      </>
+                    ) : isPreparingRecord ? (
+                      <span>Relay...</span>
+                    ) : (
+                      <>
+                        <Disc className="w-3.5 h-3.5 text-rose-400" />
+                        <span className="hidden sm:inline">Rec</span>
+                      </>
+                    )}
+                  </button>
+
                   {typeof document !== 'undefined' && document.pictureInPictureEnabled && (
                     <button
                       type="button"
@@ -755,16 +1026,16 @@ export function VideoPlayer({
 
       {/* Now Playing Broadcast Bar */}
       {channel && (
-        <div className="mt-4 pb-5 border-b border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="mt-4 pb-5 border-b border-slate-200 dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
             <ChannelLogo src={channel.logo} name={channel.displayName} size="lg" />
             <div className="min-w-0">
               <div className="flex items-center gap-2.5 min-w-0">
-                <h1 className="font-display text-lg sm:text-xl font-semibold text-white truncate">
+                <h1 className="font-display text-lg sm:text-xl font-semibold text-slate-900 dark:text-white truncate">
                   {channel.displayName}
                 </h1>
               </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-400">
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 dark:text-slate-400">
                 <span>{channel.countryName}</span>
                 {channel.languages?.length > 0 && channel.languages[0] !== 'Unspecified' && (
                   <>
@@ -779,13 +1050,15 @@ export function VideoPlayer({
                 {telemetry.resolution && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums text-slate-300">{telemetry.resolution}</span>
+                    <span className="font-mono tabular-nums text-slate-800 dark:text-slate-300">
+                      {telemetry.resolution}
+                    </span>
                   </>
                 )}
                 {telemetry.bitrateKbps && telemetry.bitrateKbps > 0 && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums text-slate-300">
+                    <span className="font-mono tabular-nums text-slate-800 dark:text-slate-300">
                       {telemetry.bitrateKbps} kbps
                     </span>
                   </>
@@ -795,13 +1068,13 @@ export function VideoPlayer({
           </div>
 
           <div className="flex items-center gap-2 shrink-0 flex-wrap">
-            <div className="inline-flex items-center rounded-lg border border-white/[0.08] bg-[#12151C] p-0.5">
+            <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-white/[0.08] bg-gradient-to-b from-white to-slate-50 dark:from-[#161A24] dark:to-[#10131B] p-0.5">
               <button
                 type="button"
                 onClick={onPrevChannel}
                 disabled={!hasPrev}
                 aria-label="Previous channel"
-                className="px-2.5 py-1.5 rounded-md text-xs text-slate-300 hover:text-white hover:bg-white/[0.06] disabled:opacity-35 transition-colors cursor-pointer"
+                className="px-2.5 py-1.5 rounded-md text-xs text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] disabled:opacity-35 transition-colors cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -810,7 +1083,7 @@ export function VideoPlayer({
                 onClick={onNextChannel}
                 disabled={!hasNext}
                 aria-label="Next channel"
-                className="px-2.5 py-1.5 rounded-md text-xs text-slate-300 hover:text-white hover:bg-white/[0.06] disabled:opacity-35 transition-colors cursor-pointer"
+                className="px-2.5 py-1.5 rounded-md text-xs text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] disabled:opacity-35 transition-colors cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -821,31 +1094,72 @@ export function VideoPlayer({
               onClick={() => onToggleFavorite(channel)}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 isFavorite
-                  ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
-                  : 'bg-[#12151C] border-white/[0.08] text-slate-300 hover:text-white hover:bg-white/[0.06]'
+                  ? 'bg-gradient-to-b from-amber-500/15 to-amber-500/5 border-amber-500/35 text-amber-700 dark:text-amber-300'
+                  : 'bg-gradient-to-b from-white to-slate-50 dark:from-[#161A24] dark:to-[#10131B] border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:border-slate-300 dark:hover:border-white/20'
               }`}
             >
-              <Star className={`w-3.5 h-3.5 ${isFavorite ? 'fill-amber-400 text-amber-400' : ''}`} />
+              <Star className={`w-3.5 h-3.5 ${isFavorite ? 'fill-amber-400 text-amber-500 dark:text-amber-400' : ''}`} />
               <span>{isFavorite ? 'Saved' : 'Save'}</span>
             </button>
 
             <button
               type="button"
               onClick={handleCopyUrl}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-white/[0.08] bg-[#12151C] text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-gradient-to-b from-white to-slate-50 dark:from-[#161A24] dark:to-[#10131B] text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:border-slate-300 dark:hover:border-white/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {copiedUrl ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedUrl ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copiedUrl ? 'Copied' : 'Stream URL'}</span>
             </button>
 
             <button
               type="button"
+              onClick={toggleRecording}
+              disabled={telemetry.state !== 'playing' && !isRecording && !isPreparingRecord}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 ${
+                isRecording
+                  ? 'bg-gradient-to-b from-rose-600 to-rose-700 border-rose-500 text-white'
+                  : 'bg-gradient-to-b from-white to-slate-50 dark:from-[#161A24] dark:to-[#10131B] border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:border-slate-300 dark:hover:border-white/20'
+              }`}
+            >
+              {isRecording ? (
+                <>
+                  <Square className="w-3 h-3 fill-current" />
+                  <span className="font-mono tabular-nums">
+                    Stop ({formattedRecordTimer} · {(recordBytes / (1024 * 1024)).toFixed(1)} MB)
+                  </span>
+                </>
+              ) : isPreparingRecord ? (
+                <span>Preparing Relay...</span>
+              ) : (
+                <>
+                  <Disc className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400" />
+                  <span>Record</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={onToggleTheaterMode}
-              className="hidden lg:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-white/[0.08] bg-[#12151C] text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden lg:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-gradient-to-b from-white to-slate-50 dark:from-[#161A24] dark:to-[#10131B] text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:border-slate-300 dark:hover:border-white/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>{theaterMode ? 'Show Guide' : 'Theater'}</span>
             </button>
           </div>
+        </div>
+      )}
+
+      {recordError && (
+        <div className="mt-3 px-3.5 py-2.5 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-700 dark:text-rose-300 flex items-center justify-between gap-3">
+          <span>{recordError}</span>
+          <button
+            type="button"
+            onClick={() => setRecordError(null)}
+            aria-label="Dismiss recording error"
+            className="p-0.5 hover:opacity-75 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
     </section>

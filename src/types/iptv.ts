@@ -47,3 +47,15 @@ export interface PlayerTelemetry {
   currentAudioTrack: number;
   errorMessage?: string;
 }
+
+export interface RecordedClip {
+  id: string;
+  channelName: string;
+  countryName: string;
+  recordedAt: string;
+  durationSec: number;
+  sizeBytes: number;
+  mimeType: string;
+  blobUrl: string;
+  filename: string;
+}

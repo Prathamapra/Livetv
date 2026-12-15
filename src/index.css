@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
@@ -9,9 +10,6 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #0b0d11;
-    color: #f1f5f9;
-    color-scheme: dark;
   }
 
   h1, h2, h3, .font-display {
@@ -19,7 +17,7 @@
   }
 }
 
-/* Crisp broadcast scrollbar */
+/* Crisp broadcast scrollbar for light & dark themes */
 .broadcast-scroll::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -30,11 +28,19 @@
 }
 
 .broadcast-scroll::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.22);
+  background: rgba(100, 116, 139, 0.28);
   border-radius: 3px;
 }
 
 .broadcast-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.45);
+}
+
+.dark .broadcast-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.22);
+}
+
+.dark .broadcast-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.38);
 }
 

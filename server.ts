@@ -1,5 +1,6 @@
 import express from 'express';
 import dns from 'node:dns/promises';
+import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -407,6 +408,8 @@ async function startServer() {
     }
   });
 
+  const httpServer = http.createServer(app);
+
   if (isProd) {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
@@ -414,15 +417,39 @@ async function startServer() {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {
+    const disableHmr = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        ws: disableHmr ? false : undefined,
+        hmr: disableHmr ? false : { server: httpServer },
+      },
       appType: 'spa',
     });
+
+    if (disableHmr) {
+      app.get('/@vite/client', async (_req, res, next) => {
+        try {
+          const result = await vite.transformRequest('/@vite/client');
+          if (!result) return next();
+          const code = result.code.replace(
+            'transport.connect(createHMRHandler(handleMessage));',
+            '/* HMR disabled via DISABLE_HMR */'
+          );
+          res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-store');
+          res.send(code);
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
+
     app.use(vite.middlewares);
   }
 
   const port = Number(process.env.PORT || 3000);
-  app.listen(port, '0.0.0.0', () => {
+  httpServer.listen(port, '0.0.0.0', () => {
     console.log(`Meridian Live listening on http://0.0.0.0:${port}`);
   });
 }

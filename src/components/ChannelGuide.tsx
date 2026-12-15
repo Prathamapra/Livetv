@@ -121,19 +121,21 @@ export function ChannelGuide({
   return (
     <aside
       aria-label="Channel Guide"
-      className="w-full lg:w-[390px] xl:w-[420px] shrink-0 bg-[#12151C] border border-white/[0.08] rounded-xl flex flex-col h-[540px] lg:h-[calc(100vh-116px)] lg:sticky lg:top-6 overflow-hidden"
+      className="w-full lg:w-[390px] xl:w-[420px] shrink-0 bg-gradient-to-b from-white to-slate-50/95 dark:from-[#151923] dark:to-[#0F1219] border border-slate-200/90 dark:border-white/[0.08] shadow-sm shadow-slate-900/[0.04] dark:shadow-none rounded-xl flex flex-col h-[540px] lg:h-[calc(100vh-148px)] lg:sticky lg:top-6 overflow-hidden"
     >
       {/* Header & Tabs */}
-      <div className="p-4 border-b border-white/[0.08] space-y-3">
+      <div className="p-4 border-b border-slate-200/80 dark:border-white/[0.08] space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-base font-semibold text-white">Channel Guide</h2>
-          <span className="text-xs font-mono tabular-nums text-slate-400">
+          <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+            Channel Guide
+          </h2>
+          <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
             {filteredChannels.length.toLocaleString()} stations
           </span>
         </div>
 
         {/* Segmented Filter Tabs */}
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#0B0D11] border border-white/[0.06]">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-100/90 dark:bg-[#0B0D11] border border-slate-200/80 dark:border-white/[0.06]">
           {(
             [
               { id: 'all', label: 'All' },
@@ -145,10 +147,10 @@ export function ChannelGuide({
               key={tab.id}
               type="button"
               onClick={() => onGuideTabChange(tab.id)}
-              className={`py-1.5 px-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`py-1.5 px-2 rounded-md text-xs font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 guideTab === tab.id
-                  ? 'bg-[#1D222E] text-white'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-gradient-to-b from-white to-slate-50 text-slate-900 shadow-xs border border-slate-200/80 dark:border-transparent dark:from-[#222836] dark:to-[#191E2A] dark:text-white'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
               }`}
             >
               {tab.label}
@@ -166,14 +168,14 @@ export function ChannelGuide({
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Search channels, countries, genres..."
             aria-label="Search channels"
-            className="w-full h-10 pl-9 pr-8 rounded-lg bg-[#0B0D11] border border-white/[0.08] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-white/25 transition-colors"
+            className="w-full h-10 pl-9 pr-8 rounded-lg bg-white dark:bg-[#0B0D11] border border-slate-200 dark:border-white/[0.08] text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-slate-400 dark:focus:border-white/25 transition-colors"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => onSearchChange('')}
               aria-label="Clear search"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1 cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-900 dark:hover:text-white p-1 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -186,7 +188,7 @@ export function ChannelGuide({
             aria-label="Filter by category"
             value={selectedCategory}
             onChange={(e) => onCategoryChange(e.target.value)}
-            className="h-9 px-2 rounded-lg bg-[#0B0D11] border border-white/[0.08] text-xs text-slate-200 focus:outline-none focus:border-white/25 truncate cursor-pointer"
+            className="h-9 px-2 rounded-lg bg-white dark:bg-[#0B0D11] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:border-slate-400 dark:focus:border-white/25 truncate cursor-pointer"
           >
             <option value="ALL">All Genres</option>
             {categories.map((cat) => (
@@ -200,7 +202,7 @@ export function ChannelGuide({
             aria-label="Filter by country"
             value={selectedCountry}
             onChange={(e) => onCountryChange(e.target.value)}
-            className="h-9 px-2 rounded-lg bg-[#0B0D11] border border-white/[0.08] text-xs text-slate-200 focus:outline-none focus:border-white/25 truncate cursor-pointer"
+            className="h-9 px-2 rounded-lg bg-white dark:bg-[#0B0D11] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:border-slate-400 dark:focus:border-white/25 truncate cursor-pointer"
           >
             <option value="ALL">All Countries</option>
             {countries.map((c) => (
@@ -214,7 +216,7 @@ export function ChannelGuide({
             aria-label="Filter by language"
             value={selectedLanguage}
             onChange={(e) => onLanguageChange(e.target.value)}
-            className="h-9 px-2 rounded-lg bg-[#0B0D11] border border-white/[0.08] text-xs text-slate-200 focus:outline-none focus:border-white/25 truncate cursor-pointer"
+            className="h-9 px-2 rounded-lg bg-white dark:bg-[#0B0D11] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:border-slate-400 dark:focus:border-white/25 truncate cursor-pointer"
           >
             <option value="ALL">All Languages</option>
             {languages.map((lang) => (
@@ -226,7 +228,7 @@ export function ChannelGuide({
         </div>
 
         {hasActiveFilters && (
-          <div className="flex items-center justify-between text-xs text-slate-400 pt-0.5">
+          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pt-0.5">
             <span className="truncate">
               Active filters:{' '}
               {[
@@ -248,7 +250,7 @@ export function ChannelGuide({
                 onCountryChange('ALL');
                 onLanguageChange('ALL');
               }}
-              className="text-slate-200 hover:text-white underline underline-offset-2 shrink-0 ml-2 cursor-pointer"
+              className="text-slate-900 dark:text-slate-200 hover:underline underline-offset-2 shrink-0 ml-2 font-medium cursor-pointer"
             >
               Reset
             </button>
@@ -267,43 +269,45 @@ export function ChannelGuide({
             {Array.from({ length: 10 }).map((_, i) => (
               <div
                 key={i}
-                className="h-[52px] rounded-lg bg-white/[0.04] animate-pulse flex items-center gap-3 px-3"
+                className="h-[52px] rounded-lg bg-slate-200/70 dark:bg-white/[0.04] animate-pulse flex items-center gap-3 px-3"
               >
-                <div className="w-9 h-9 rounded-md bg-white/[0.06] shrink-0" />
+                <div className="w-9 h-9 rounded-md bg-slate-300/70 dark:bg-white/[0.06] shrink-0" />
                 <div className="flex-1 space-y-1.5">
-                  <div className="h-3 w-2/3 rounded bg-white/[0.08]" />
-                  <div className="h-2.5 w-1/3 rounded bg-white/[0.05]" />
+                  <div className="h-3 w-2/3 rounded bg-slate-300/80 dark:bg-white/[0.08]" />
+                  <div className="h-2.5 w-1/3 rounded bg-slate-300/50 dark:bg-white/[0.05]" />
                 </div>
               </div>
             ))}
           </div>
         ) : loadError ? (
           <div className="p-6 text-center flex flex-col items-center justify-center h-full">
-            <p className="text-sm font-medium text-white">Failed to load playlist</p>
-            <p className="mt-1 text-xs text-slate-400 max-w-xs">{loadError}</p>
+            <p className="text-sm font-medium text-slate-900 dark:text-white">
+              Failed to load playlist
+            </p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-xs">{loadError}</p>
             <button
               type="button"
               onClick={onRetryLoad}
-              className="mt-4 px-4 py-2 rounded-lg bg-white text-[#0B0D11] text-xs font-semibold hover:bg-slate-200 transition-colors cursor-pointer"
+              className="mt-4 px-4 py-2 rounded-lg bg-gradient-to-b from-slate-800 to-slate-950 dark:from-white dark:to-slate-200 text-white dark:text-[#0B0D11] text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
             >
               Retry Fetch
             </button>
           </div>
         ) : filteredChannels.length === 0 ? (
           <div className="p-6 text-center flex flex-col items-center justify-center h-full">
-            <p className="text-sm font-medium text-white">
+            <p className="text-sm font-medium text-slate-900 dark:text-white">
               {guideTab === 'favorites'
                 ? 'No saved channels yet'
                 : guideTab === 'recent'
                   ? 'No recently watched channels'
                   : 'No matching channels'}
             </p>
-            <p className="mt-1 text-xs text-slate-400 max-w-xs">
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-xs">
               {guideTab === 'favorites'
                 ? 'Click the star icon on any station to save it here for quick tuning.'
                 : guideTab === 'recent'
                   ? 'Stations you play will appear here automatically.'
-                  : 'Try clearing your search term or switching country and category filters.'}
+                  : 'Try clearing your search term or switching country, language, and category filters.'}
             </p>
             {hasActiveFilters && (
               <button
@@ -314,7 +318,7 @@ export function ChannelGuide({
                   onCountryChange('ALL');
                   onLanguageChange('ALL');
                 }}
-                className="mt-4 px-4 py-2 rounded-lg bg-white/[0.08] text-white text-xs font-medium hover:bg-white/[0.14] transition-colors cursor-pointer"
+                className="mt-4 px-4 py-2 rounded-lg bg-slate-200/80 dark:bg-white/[0.08] text-slate-800 dark:text-white text-xs font-medium hover:bg-slate-200 dark:hover:bg-white/[0.14] transition-colors cursor-pointer"
               >
                 Clear Filters
               </button>
@@ -338,8 +342,10 @@ export function ChannelGuide({
                   <div
                     key={ch.id}
                     style={{ height: `${ROW_HEIGHT}px` }}
-                    className={`px-3 flex items-center justify-between gap-2.5 border-b border-white/[0.05] transition-colors ${
-                      isActive ? 'bg-white/[0.09]' : 'hover:bg-white/[0.04]'
+                    className={`px-3 flex items-center justify-between gap-2.5 border-b border-slate-200/70 dark:border-white/[0.05] transition-colors ${
+                      isActive
+                        ? 'bg-gradient-to-r from-slate-900/[0.07] to-slate-900/[0.02] dark:from-white/[0.11] dark:to-white/[0.03]'
+                        : 'hover:bg-slate-100/80 dark:hover:bg-white/[0.04]'
                     }`}
                   >
                     <button
@@ -352,13 +358,15 @@ export function ChannelGuide({
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span
                             className={`text-sm truncate ${
-                              isActive ? 'font-semibold text-white' : 'font-medium text-slate-200'
+                              isActive
+                                ? 'font-semibold text-slate-950 dark:text-white'
+                                : 'font-medium text-slate-800 dark:text-slate-200'
                             }`}
                           >
                             {ch.displayName}
                           </span>
                         </div>
-                        <div className="flex items-center gap-1.5 text-[11px] text-slate-400 truncate mt-0.5">
+                        <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                           <span>{ch.countryCode}</span>
                           {ch.primaryLanguage && ch.primaryLanguage !== 'Unspecified' && (
                             <>
@@ -381,9 +389,9 @@ export function ChannelGuide({
                         onToggleFavorite(ch);
                       }}
                       aria-label={isFav ? `Remove ${ch.displayName} from favorites` : `Save ${ch.displayName} to favorites`}
-                      className="w-8 h-8 rounded-md flex items-center justify-center text-slate-400 hover:text-amber-300 hover:bg-white/[0.06] shrink-0 transition-colors cursor-pointer"
+                      className="w-8 h-8 rounded-md flex items-center justify-center text-slate-400 hover:text-amber-500 dark:hover:text-amber-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.06] shrink-0 transition-colors cursor-pointer"
                     >
-                      <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-amber-400 text-amber-400' : ''}`} />
+                      <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-amber-400 text-amber-500 dark:text-amber-400' : ''}`} />
                     </button>
                   </div>
                 );

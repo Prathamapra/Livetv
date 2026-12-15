@@ -1,0 +1,8 @@
+name = "open-stream"
+compatibility_date = "2025-01-01"
+pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "open-stream-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
