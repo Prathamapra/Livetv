@@ -6,7 +6,12 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 import { createServer as createViteServer } from 'vite';
-import { parseM3U, type ParsedM3U } from './src/lib/m3uParser.ts';
+import {
+  parseLanguageIndexM3U,
+  parseM3U,
+  type LanguageLookup,
+  type ParsedM3U,
+} from './src/lib/m3uParser.ts';
 
 const gzipAsync = promisify(gzip);
 
@@ -14,6 +19,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const DEFAULT_PLAYLIST_URL = 'https://iptv-org.github.io/iptv/index.m3u';
+const LANGUAGE_INDEX_URL = 'https://iptv-org.github.io/iptv/index.language.m3u';
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const MAX_PLAYLIST_BYTES = 15 * 1024 * 1024;
 const MAX_MANIFEST_BYTES = 5 * 1024 * 1024;
@@ -25,6 +31,11 @@ interface CachedPlaylist {
   expiresAt: number;
 }
 
+interface CachedLanguageLookup {
+  lookup: LanguageLookup;
+  expiresAt: number;
+}
+
 interface StreamHeaderHint {
   referrer?: string;
   userAgent?: string;
@@ -32,6 +43,7 @@ interface StreamHeaderHint {
 
 const playlistCache = new Map<string, CachedPlaylist>();
 const streamHeaderHints = new Map<string, StreamHeaderHint>();
+let cachedLanguageLookup: CachedLanguageLookup | null = null;
 
 function isPrivateOrReservedIpv4(ip: string): boolean {
   const parts = ip.split('.').map(Number);
@@ -194,16 +206,50 @@ function rewriteManifest(manifestText: string, baseUrl: string, hintKeyUrl: stri
     .join('\n');
 }
 
+async function loadLanguageLookup(forceRefresh: boolean): Promise<LanguageLookup | undefined> {
+  if (!forceRefresh && cachedLanguageLookup && cachedLanguageLookup.expiresAt > Date.now()) {
+    return cachedLanguageLookup.lookup;
+  }
+
+  try {
+    const { response } = await safeFetchWithRedirects(LANGUAGE_INDEX_URL, {
+      'User-Agent': 'MeridianLive/1.0',
+      Accept: 'audio/x-mpegurl, application/x-mpegurl, text/plain, */*',
+    });
+    if (!response.ok) return cachedLanguageLookup?.lookup;
+
+    const text = await response.text();
+    if (Buffer.byteLength(text, 'utf8') > MAX_PLAYLIST_BYTES) {
+      return cachedLanguageLookup?.lookup;
+    }
+
+    const lookup = parseLanguageIndexM3U(text);
+    cachedLanguageLookup = {
+      lookup,
+      expiresAt: Date.now() + CACHE_TTL_MS,
+    };
+    return lookup;
+  } catch {
+    return cachedLanguageLookup?.lookup;
+  }
+}
+
 async function loadPlaylist(sourceUrl: string, forceRefresh: boolean): Promise<ParsedM3U> {
   const cached = playlistCache.get(sourceUrl);
   if (!forceRefresh && cached && cached.expiresAt > Date.now()) {
     return cached.data;
   }
 
-  const { response } = await safeFetchWithRedirects(sourceUrl, {
-    'User-Agent': 'MeridianLive/1.0',
-    Accept: 'audio/x-mpegurl, application/x-mpegurl, text/plain, */*',
-  });
+  const isIptvOrgFeed = sourceUrl.startsWith('https://iptv-org.github.io/iptv/');
+  const [playlistFetch, languageLookup] = await Promise.all([
+    safeFetchWithRedirects(sourceUrl, {
+      'User-Agent': 'MeridianLive/1.0',
+      Accept: 'audio/x-mpegurl, application/x-mpegurl, text/plain, */*',
+    }),
+    isIptvOrgFeed ? loadLanguageLookup(forceRefresh) : Promise.resolve(undefined),
+  ]);
+
+  const { response } = playlistFetch;
 
   if (!response.ok) {
     throw new Error(`Upstream playlist returned HTTP ${response.status}`);
@@ -219,7 +265,7 @@ async function loadPlaylist(sourceUrl: string, forceRefresh: boolean): Promise<P
     throw new Error('Playlist exceeds maximum allowed size');
   }
 
-  const parsed = parseM3U(text, sourceUrl);
+  const parsed = parseM3U(text, sourceUrl, languageLookup);
 
   for (const ch of parsed.channels) {
     if (ch.referrer || ch.userAgent) {

@@ -6,6 +6,8 @@ export interface Channel {
   logo: string;
   groups: string[];
   primaryGroup: string;
+  languages: string[];
+  primaryLanguage: string;
   countryCode: string;
   countryName: string;
   quality: string;
@@ -21,6 +23,7 @@ export interface PlaylistMeta {
   totalChannels: number;
   categories: Array<{ name: string; count: number }>;
   countries: Array<{ code: string; name: string; count: number }>;
+  languages: Array<{ name: string; count: number }>;
   epgUrl?: string;
 }
 
@@ -31,7 +34,7 @@ export interface PlaylistResponse {
 
 export type StreamTransportMode = 'auto' | 'direct' | 'relay';
 
-export type NavSection = 'player' | 'favorites' | 'recent' | 'countries' | 'categories';
+export type NavSection = 'player' | 'favorites' | 'countries' | 'categories' | 'languages';
 
 export interface PlayerTelemetry {
   state: 'idle' | 'loading' | 'playing' | 'paused' | 'buffering' | 'error';

@@ -18,8 +18,11 @@ interface ChannelGuideProps {
   onCategoryChange: (cat: string) => void;
   selectedCountry: string;
   onCountryChange: (code: string) => void;
+  selectedLanguage: string;
+  onLanguageChange: (lang: string) => void;
   categories: Array<{ name: string; count: number }>;
   countries: Array<{ code: string; name: string; count: number }>;
+  languages: Array<{ name: string; count: number }>;
   onSelectChannel: (channel: Channel) => void;
   onToggleFavorite: (channel: Channel) => void;
   isLoading: boolean;
@@ -42,8 +45,11 @@ export function ChannelGuide({
   onCategoryChange,
   selectedCountry,
   onCountryChange,
+  selectedLanguage,
+  onLanguageChange,
   categories,
   countries,
+  languages,
   onSelectChannel,
   onToggleFavorite,
   isLoading,
@@ -72,7 +78,7 @@ export function ChannelGuide({
       scrollContainerRef.current.scrollTop = 0;
       setScrollTop(0);
     }
-  }, [guideTab, searchQuery, selectedCategory, selectedCountry]);
+  }, [guideTab, searchQuery, selectedCategory, selectedCountry, selectedLanguage]);
 
   // '/' keyboard shortcut focuses channel search
   useEffect(() => {
@@ -107,7 +113,10 @@ export function ChannelGuide({
   }, [filteredChannels, scrollTop, viewportHeight]);
 
   const hasActiveFilters =
-    Boolean(searchQuery.trim()) || selectedCategory !== 'ALL' || selectedCountry !== 'ALL';
+    Boolean(searchQuery.trim()) ||
+    selectedCategory !== 'ALL' ||
+    selectedCountry !== 'ALL' ||
+    selectedLanguage !== 'ALL';
 
   return (
     <aside
@@ -171,15 +180,15 @@ export function ChannelGuide({
           )}
         </div>
 
-        {/* Country & Category Selectors */}
-        <div className="grid grid-cols-2 gap-2">
+        {/* Category, Country & Language Selectors */}
+        <div className="grid grid-cols-3 gap-1.5">
           <select
             aria-label="Filter by category"
             value={selectedCategory}
             onChange={(e) => onCategoryChange(e.target.value)}
-            className="h-9 px-2.5 rounded-lg bg-[#0B0D11] border border-white/[0.08] text-xs text-slate-200 focus:outline-none focus:border-white/25 truncate cursor-pointer"
+            className="h-9 px-2 rounded-lg bg-[#0B0D11] border border-white/[0.08] text-xs text-slate-200 focus:outline-none focus:border-white/25 truncate cursor-pointer"
           >
-            <option value="ALL">All Categories</option>
+            <option value="ALL">All Genres</option>
             {categories.map((cat) => (
               <option key={cat.name} value={cat.name}>
                 {cat.name} ({cat.count.toLocaleString()})
@@ -191,12 +200,26 @@ export function ChannelGuide({
             aria-label="Filter by country"
             value={selectedCountry}
             onChange={(e) => onCountryChange(e.target.value)}
-            className="h-9 px-2.5 rounded-lg bg-[#0B0D11] border border-white/[0.08] text-xs text-slate-200 focus:outline-none focus:border-white/25 truncate cursor-pointer"
+            className="h-9 px-2 rounded-lg bg-[#0B0D11] border border-white/[0.08] text-xs text-slate-200 focus:outline-none focus:border-white/25 truncate cursor-pointer"
           >
             <option value="ALL">All Countries</option>
             {countries.map((c) => (
               <option key={c.code} value={c.code}>
                 {c.name} ({c.count.toLocaleString()})
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by language"
+            value={selectedLanguage}
+            onChange={(e) => onLanguageChange(e.target.value)}
+            className="h-9 px-2 rounded-lg bg-[#0B0D11] border border-white/[0.08] text-xs text-slate-200 focus:outline-none focus:border-white/25 truncate cursor-pointer"
+          >
+            <option value="ALL">All Languages</option>
+            {languages.map((lang) => (
+              <option key={lang.name} value={lang.name}>
+                {lang.name} ({lang.count.toLocaleString()})
               </option>
             ))}
           </select>
@@ -211,6 +234,7 @@ export function ChannelGuide({
                 selectedCountry !== 'ALL'
                   ? countries.find((c) => c.code === selectedCountry)?.name || selectedCountry
                   : null,
+                selectedLanguage !== 'ALL' ? selectedLanguage : null,
                 searchQuery.trim() ? `"${searchQuery.trim()}"` : null,
               ]
                 .filter(Boolean)
@@ -222,6 +246,7 @@ export function ChannelGuide({
                 onSearchChange('');
                 onCategoryChange('ALL');
                 onCountryChange('ALL');
+                onLanguageChange('ALL');
               }}
               className="text-slate-200 hover:text-white underline underline-offset-2 shrink-0 ml-2 cursor-pointer"
             >
@@ -287,6 +312,7 @@ export function ChannelGuide({
                   onSearchChange('');
                   onCategoryChange('ALL');
                   onCountryChange('ALL');
+                  onLanguageChange('ALL');
                 }}
                 className="mt-4 px-4 py-2 rounded-lg bg-white/[0.08] text-white text-xs font-medium hover:bg-white/[0.14] transition-colors cursor-pointer"
               >
@@ -334,6 +360,12 @@ export function ChannelGuide({
                         </div>
                         <div className="flex items-center gap-1.5 text-[11px] text-slate-400 truncate mt-0.5">
                           <span>{ch.countryCode}</span>
+                          {ch.primaryLanguage && ch.primaryLanguage !== 'Unspecified' && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="truncate">{ch.primaryLanguage}</span>
+                            </>
+                          )}
                           <span aria-hidden="true">·</span>
                           <span className="truncate">{ch.primaryGroup}</span>
                           <span aria-hidden="true">·</span>

@@ -1,20 +1,24 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Globe2, Layers, Search } from 'lucide-react';
+import { ArrowRight, Globe2, Languages, Layers, Search } from 'lucide-react';
 
 interface DirectoryBrowserProps {
-  mode: 'countries' | 'categories';
+  mode: 'countries' | 'categories' | 'languages';
   countries: Array<{ code: string; name: string; count: number }>;
   categories: Array<{ name: string; count: number }>;
+  languages: Array<{ name: string; count: number }>;
   onSelectCountry: (code: string) => void;
   onSelectCategory: (name: string) => void;
+  onSelectLanguage: (name: string) => void;
 }
 
 export function DirectoryBrowser({
   mode,
   countries,
   categories,
+  languages,
   onSelectCountry,
   onSelectCategory,
+  onSelectLanguage,
 }: DirectoryBrowserProps) {
   const [filterText, setFilterText] = useState('');
 
@@ -32,21 +36,55 @@ export function DirectoryBrowser({
     return categories.filter((c) => c.name.toLowerCase().includes(q));
   }, [categories, filterText]);
 
-  const itemsCount = mode === 'countries' ? filteredCountries.length : filteredCategories.length;
+  const filteredLanguages = useMemo(() => {
+    const q = filterText.trim().toLowerCase();
+    if (!q) return languages;
+    return languages.filter((l) => l.name.toLowerCase().includes(q));
+  }, [languages, filterText]);
+
+  const itemsCount =
+    mode === 'countries'
+      ? filteredCountries.length
+      : mode === 'categories'
+        ? filteredCategories.length
+        : filteredLanguages.length;
+
+  const heading =
+    mode === 'countries'
+      ? 'Browse by Country'
+      : mode === 'categories'
+        ? 'Browse by Category'
+        : 'Browse by Language';
+
+  const placeholder =
+    mode === 'countries'
+      ? 'Filter countries...'
+      : mode === 'categories'
+        ? 'Filter categories...'
+        : 'Filter languages...';
+
+  const noun =
+    mode === 'countries' ? 'region' : mode === 'categories' ? 'genre' : 'broadcast language';
 
   return (
     <section className="flex flex-col space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b border-white/[0.08]">
         <div>
           <div className="flex items-center gap-2 text-xs text-slate-400 mb-1">
-            {mode === 'countries' ? <Globe2 className="w-3.5 h-3.5" /> : <Layers className="w-3.5 h-3.5" />}
+            {mode === 'countries' ? (
+              <Globe2 className="w-3.5 h-3.5" />
+            ) : mode === 'categories' ? (
+              <Layers className="w-3.5 h-3.5" />
+            ) : (
+              <Languages className="w-3.5 h-3.5" />
+            )}
             <span>Broadcast Directory</span>
           </div>
           <h1 className="font-display text-2xl font-semibold text-white tracking-tight">
-            {mode === 'countries' ? 'Browse by Country' : 'Browse by Category'}
+            {heading}
           </h1>
           <p className="mt-1 text-sm text-slate-400">
-            Select any {mode === 'countries' ? 'region' : 'genre'} to filter the channel guide and begin watching.
+            Select any {noun} to filter the channel guide and begin watching.
           </p>
         </div>
 
@@ -56,8 +94,8 @@ export function DirectoryBrowser({
             type="text"
             value={filterText}
             onChange={(e) => setFilterText(e.target.value)}
-            placeholder={mode === 'countries' ? 'Filter countries...' : 'Filter categories...'}
-            aria-label={mode === 'countries' ? 'Filter countries' : 'Filter categories'}
+            placeholder={placeholder}
+            aria-label={placeholder}
             className="w-full h-10 pl-9 pr-3 rounded-lg bg-[#12151C] border border-white/[0.08] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-white/25"
           />
         </div>
@@ -90,22 +128,39 @@ export function DirectoryBrowser({
                   <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-white transition-colors shrink-0" />
                 </button>
               ))
-            : filteredCategories.map((category) => (
-                <button
-                  key={category.name}
-                  type="button"
-                  onClick={() => onSelectCategory(category.name)}
-                  className="group p-4 rounded-xl bg-[#12151C] border border-white/[0.08] hover:border-white/20 hover:bg-[#171B24] transition-colors flex items-center justify-between gap-3 text-left cursor-pointer"
-                >
-                  <div className="min-w-0">
-                    <div className="font-medium text-sm text-white truncate">{category.name}</div>
-                    <p className="mt-1 text-xs font-mono tabular-nums text-slate-400">
-                      {category.count.toLocaleString()} channels
-                    </p>
-                  </div>
-                  <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-white transition-colors shrink-0" />
-                </button>
-              ))}
+            : mode === 'categories'
+              ? filteredCategories.map((category) => (
+                  <button
+                    key={category.name}
+                    type="button"
+                    onClick={() => onSelectCategory(category.name)}
+                    className="group p-4 rounded-xl bg-[#12151C] border border-white/[0.08] hover:border-white/20 hover:bg-[#171B24] transition-colors flex items-center justify-between gap-3 text-left cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium text-sm text-white truncate">{category.name}</div>
+                      <p className="mt-1 text-xs font-mono tabular-nums text-slate-400">
+                        {category.count.toLocaleString()} channels
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-white transition-colors shrink-0" />
+                  </button>
+                ))
+              : filteredLanguages.map((language) => (
+                  <button
+                    key={language.name}
+                    type="button"
+                    onClick={() => onSelectLanguage(language.name)}
+                    className="group p-4 rounded-xl bg-[#12151C] border border-white/[0.08] hover:border-white/20 hover:bg-[#171B24] transition-colors flex items-center justify-between gap-3 text-left cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium text-sm text-white truncate">{language.name}</div>
+                      <p className="mt-1 text-xs font-mono tabular-nums text-slate-400">
+                        {language.count.toLocaleString()} channels
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-white transition-colors shrink-0" />
+                  </button>
+                ))}
         </div>
       )}
     </section>

@@ -35,6 +35,7 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedCountry, setSelectedCountry] = useState<string>('ALL');
+  const [selectedLanguage, setSelectedLanguage] = useState<string>('ALL');
   const [theaterMode, setTheaterMode] = useState<boolean>(false);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
 
@@ -134,6 +135,8 @@ export default function App() {
         logo: '',
         groups: ['Custom'],
         primaryGroup: 'Custom',
+        languages: ['Unspecified'],
+        primaryLanguage: 'Unspecified',
         countryCode: 'INT',
         countryName: 'Custom Stream',
         quality: 'Live',
@@ -145,13 +148,11 @@ export default function App() {
     [handleSelectChannel]
   );
 
-  // Sync top-bar quick tabs (Favorites / Recent) with Channel Guide tab
+  // Sync top-bar quick tabs with Channel Guide tab
   const handleNavClick = (section: NavSection) => {
     setNavSection(section);
     if (section === 'favorites') {
       setGuideTab('favorites');
-    } else if (section === 'recent') {
-      setGuideTab('recent');
     } else if (section === 'player') {
       if (guideTab !== 'all') setGuideTab('all');
     }
@@ -172,18 +173,22 @@ export default function App() {
       if (selectedCountry !== 'ALL' && ch.countryCode !== selectedCountry) {
         return false;
       }
+      if (selectedLanguage !== 'ALL' && !(ch.languages || []).includes(selectedLanguage)) {
+        return false;
+      }
       if (q) {
         const matchesName = ch.displayName.toLowerCase().includes(q);
         const matchesGroup = ch.primaryGroup.toLowerCase().includes(q);
         const matchesCountry =
           ch.countryName.toLowerCase().includes(q) || ch.countryCode.toLowerCase().includes(q);
-        if (!matchesName && !matchesGroup && !matchesCountry) {
+        const matchesLanguage = (ch.languages || []).some((l) => l.toLowerCase().includes(q));
+        if (!matchesName && !matchesGroup && !matchesCountry && !matchesLanguage) {
           return false;
         }
       }
       return true;
     });
-  }, [baseList, searchQuery, selectedCategory, selectedCountry]);
+  }, [baseList, searchQuery, selectedCategory, selectedCountry, selectedLanguage]);
 
   const activeIndex = useMemo(() => {
     if (!activeChannel) return -1;
@@ -245,9 +250,9 @@ export default function App() {
               [
                 { id: 'player', label: 'Live Player' },
                 { id: 'favorites', label: 'Favorites' },
-                { id: 'recent', label: 'Recent' },
                 { id: 'countries', label: 'Countries' },
                 { id: 'categories', label: 'Categories' },
+                { id: 'languages', label: 'Languages' },
               ] as const
             ).map((item) => {
               const active = navSection === item.id;
@@ -287,9 +292,9 @@ export default function App() {
           [
             { id: 'player', label: 'Player' },
             { id: 'favorites', label: 'Favorites' },
-            { id: 'recent', label: 'Recent' },
             { id: 'countries', label: 'Countries' },
             { id: 'categories', label: 'Categories' },
+            { id: 'languages', label: 'Languages' },
           ] as const
         ).map((item) => (
           <button
@@ -310,11 +315,12 @@ export default function App() {
         <div className="flex flex-col lg:flex-row items-start gap-6">
           {/* Primary Content Viewport */}
           <div className="flex-1 min-w-0 w-full space-y-6">
-            {navSection === 'countries' || navSection === 'categories' ? (
+            {navSection === 'countries' || navSection === 'categories' || navSection === 'languages' ? (
               <DirectoryBrowser
                 mode={navSection}
                 countries={meta?.countries || []}
                 categories={meta?.categories || []}
+                languages={meta?.languages || []}
                 onSelectCountry={(code) => {
                   setSelectedCountry(code);
                   setGuideTab('all');
@@ -322,6 +328,11 @@ export default function App() {
                 }}
                 onSelectCategory={(cat) => {
                   setSelectedCategory(cat);
+                  setGuideTab('all');
+                  setNavSection('player');
+                }}
+                onSelectLanguage={(lang) => {
+                  setSelectedLanguage(lang);
                   setGuideTab('all');
                   setNavSection('player');
                 }}
@@ -421,9 +432,9 @@ export default function App() {
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs text-slate-400">Saved Favorites</div>
+                      <div className="text-xs text-slate-400">Languages</div>
                       <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-white">
-                        {favorites.length.toLocaleString()}
+                        {(meta.languages?.length ?? 0).toLocaleString()}
                       </div>
                     </div>
                   </section>
@@ -433,7 +444,10 @@ export default function App() {
           </div>
 
           {/* Right Channel Guide Sidebar (hidden in Theater mode on desktop unless browsing directory) */}
-          {(!theaterMode || navSection === 'countries' || navSection === 'categories') && (
+          {(!theaterMode ||
+            navSection === 'countries' ||
+            navSection === 'categories' ||
+            navSection === 'languages') && (
             <ChannelGuide
               channels={channels}
               filteredChannels={filteredChannels}
@@ -442,7 +456,7 @@ export default function App() {
               guideTab={guideTab}
               onGuideTabChange={(tab) => {
                 setGuideTab(tab);
-                if (navSection === 'favorites' || navSection === 'recent') {
+                if (navSection === 'favorites') {
                   setNavSection('player');
                 }
               }}
@@ -452,8 +466,11 @@ export default function App() {
               onCategoryChange={setSelectedCategory}
               selectedCountry={selectedCountry}
               onCountryChange={setSelectedCountry}
+              selectedLanguage={selectedLanguage}
+              onLanguageChange={setSelectedLanguage}
               categories={meta?.categories || []}
               countries={meta?.countries || []}
+              languages={meta?.languages || []}
               onSelectChannel={handleSelectChannel}
               onToggleFavorite={handleToggleFavorite}
               isLoading={isLoading}

@@ -766,6 +766,12 @@ export function VideoPlayer({
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-400">
                 <span>{channel.countryName}</span>
+                {channel.languages?.length > 0 && channel.languages[0] !== 'Unspecified' && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{channel.languages.join(', ')}</span>
+                  </>
+                )}
                 <span aria-hidden="true">·</span>
                 <span>{channel.groups.join(', ')}</span>
                 <span aria-hidden="true">·</span>
