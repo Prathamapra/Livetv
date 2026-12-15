@@ -15,8 +15,18 @@ export interface D1Database {
   batch<T = Record<string, unknown>>(statements: D1PreparedStatement[]): Promise<Array<D1Result<T>>>;
 }
 
+export interface AssetsFetcher {
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+}
+
+export interface ExecutionContext {
+  waitUntil(promise: Promise<unknown>): void;
+  passThroughOnException(): void;
+}
+
 export interface CloudflareEnv {
   DB?: D1Database;
+  ASSETS?: AssetsFetcher;
 }
 
 export interface PagesEventContext {
